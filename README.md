@@ -58,7 +58,7 @@ So that you can install required `swd-services`, by typing:
 sudo apt-get update && sudo apt install swd-services
 ```
 
-In the following instructions, replace `<rosdistro>` with the name of your ROS2 distro (e.g., `galactic`).
+In the following instructions, replace `<rosdistro>` with the name of your ROS2 distro (e.g., `humble`).
 
 ```shell
 source /opt/ros/<rosdistro>/setup.bash
@@ -74,54 +74,15 @@ source ~/ros2_ws/install/setup.bash
 
 ### A- On the SWD® Starter Kit
 
-The package comes with a preconfigured launchfile which can be started using the `ros2 launch` command:
+### 1. Create the two config files
 
-- `swd_diff_drive_controller_launch.py`: is a launchfile for the [SWD® Starter Kit](https://www.ez-wheel.com/en/development-kit-for-agv-and-amr) which has a differential kinematic. To use it, run the following command:
-
-```shell
-export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/opt/ezw/usr/lib
-ros2 launch swd_ros2_controllers swd_diff_drive_controller.launch.py
+```bash
+cd /opt/ezw/usr/etc/ezw-smc-core
+sudo nano swd_left_config.ini
+sudo nano swd_right_config.ini
 ```
 
-You can always use the node with the `ros2 run` command, the minimum required parameters are:
-
-```shell
-export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/opt/ezw/usr/lib
-ros2 run swd_ros2_controllers swd_diff_drive_controller --ros-args -p baseline_m:=0.485
-```
-
-The corresponding D-Bus services have to be started in order to use the nodes.
-
-Example with the [SWD® Starter Kit](https://www.ez-wheel.com/en/development-kit-for-agv-and-amr):
-
-- The service `ezw-dbus-user-session.service` is equivalent to running:
-
-```shell
-dbus-launch > /tmp/SYSTEMCTL_dbus.id ## [OPTIONAL]
-```
-
-- Prepare the environment
-
-```shell
-export $(cat /tmp/SYSTEMCTL_dbus.id) ## [OPTIONAL]
-export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/opt/ezw/usr/lib
-```
-
-- The service `ezw-swd-left.service` is equivalent to running:
-
-```shell
-/opt/ezw/usr/bin/ezw-smc-service /opt/ezw/usr/etc/ezw-smc-core/swd_left_config.ini
-```
-
-- The service `ezw-swd-right.service` is equivalent to running:
-
-```shell
-/opt/ezw/usr/bin/ezw-smc-service /opt/ezw/usr/etc/ezw-smc-core/swd_right_config.ini
-```
-
-Example of configuration files for [SWD® Starter Kit](https://www.ez-wheel.com/en/development-kit-for-agv-and-amr):
-
-### `swd_left_config.ini`
+### 2. Left wheel: `swd_left_config.ini`
 
 ```ini
 # SMC Drive service config file
@@ -131,14 +92,17 @@ coreNodeId = 6
 coreNodeIsMaster = true # Slave:false Master:true
 canDevice = can0
 dbusNamespace = swd_left
-
-HWConfigurationEntry = SWD_CORE
+# Use SWD_125.14 if your wheel has the 14 gear ratio
+HWConfigurationEntry = SWD_125.4
 HWConfigurationFile = /opt/ezw/data/configuration.json
-
 CANOpenEDSFile = /opt/ezw/usr/etc/ezw-canopen-dico/swd_core.eds
 ```
 
-### `swd_right_config.ini`
+```bash
+sudo chmod 644 swd_left_config.ini
+```
+
+### 3. Right wheel: `swd_right_config.ini`
 
 ```ini
 # SMC Drive service config file
@@ -148,14 +112,32 @@ coreNodeId = 7
 coreNodeIsMaster = true # Slave:false Master:true
 canDevice = can0
 dbusNamespace = swd_right
-
-HWConfigurationEntry = SWD_CORE
+# Use SWD_125.14 if your wheel has the 14 gear ratio
+HWConfigurationEntry = SWD_125.4
 HWConfigurationFile = /opt/ezw/data/configuration.json
-
 CANOpenEDSFile = /opt/ezw/usr/etc/ezw-canopen-dico/swd_core.eds
 ```
 
-### `configuration.json`
+```bash
+sudo chmod 644 swd_right_config.ini
+```
+
+> **Left vs right:** only `nodeId` (4 / 5), `coreNodeId` (6 / 7) and `dbusNamespace` (`swd_left` / `swd_right`) change.
+
+### 4. Create the hardware configuration file
+
+Initially only the `usr` directory exists in `/opt/ezw`. Create the `data` directory and the file inside it:
+
+```bash
+cd /opt/ezw
+sudo mkdir -p data
+cd /opt/ezw/data
+sudo nano configuration.json
+```
+
+This JSON is the wheel hardware profile table for the ez-Wheel SWD drives. Each entry (like `SWD_125.4`, which your `.ini` files point to via `HWConfigurationEntry`) gives the motor's steps per electrical revolution, pole pairs, gearbox reduction ratio, and wheel diameter in mm, so the service can convert motor rotation into wheel speed and distance.
+
+Paste the following content:
 
 ```json
 [
@@ -164,10 +146,152 @@ CANOpenEDSFile = /opt/ezw/usr/etc/ezw-canopen-dico/swd_core.eds
       "nbStepRevolutionElec": 6,
       "nbPolePair": 5,
       "reduction": 14.0,
-      "diameter": 125.0
+      "diameter": 125.0,
+      "comment": "Keep it for retro compatibility with older configurations in ezw-smc-core"
+   },
+   {
+      "name": "SWD_CORE.0",
+      "nbStepRevolutionElec": 6,
+      "nbPolePair": 5,
+      "reduction": 1.0,
+      "diameter": 125.0,
+      "comment": "ratio 0 => 1 / 1 => no gearbox, diameter 125mm by default if not specified"
+   },
+   {
+      "name": "SWD_CORE.4",
+      "nbStepRevolutionElec": 6,
+      "nbPolePair": 5,
+      "reduction": 3.7059,
+      "diameter": 125.0,
+      "comment": "ratio 4 => 63 / 17, diameter 125mm by default if not specified"
+   },
+   {
+      "name": "SWD_CORE.14",
+      "nbStepRevolutionElec": 6,
+      "nbPolePair": 5,
+      "reduction": 13.7336,
+      "diameter": 125.0,
+      "comment": "ratio 14 => 3969 / 289, diameter 125mm by default if not specified"
+   },
+   {
+      "name": "SWD_CORE.25",
+      "nbStepRevolutionElec": 6,
+      "nbPolePair": 5,
+      "reduction": 25.0147,
+      "diameter": 125.0,
+      "comment": "ratio 25 => 1701 / 68, diameter 125mm by default if not specified"
+   },
+   {
+      "name": "SWD_CORE.50",
+      "nbStepRevolutionElec": 6,
+      "nbPolePair": 5,
+      "reduction": 50.8950,
+      "diameter": 125.0,
+      "comment": "ratio 50 => 250047 / 4913, diameter 125mm by default if not specified"
+   },
+   {
+      "name": "SWD_CORE.100",
+      "nbStepRevolutionElec": 6,
+      "nbPolePair": 5,
+      "reduction": 99.5075,
+      "diameter": 125.0,
+      "comment": "ratio 100 => 204687 / 2057, diameter 125mm by default if not specified"
+   },
+   {
+      "name": "SWD_125.4",
+      "nbStepRevolutionElec": 6,
+      "nbPolePair": 5,
+      "reduction": 3.6522,
+      "diameter": 125.0,
+      "comment": "ratio 4 => 84 / 23"
+   },
+   {
+      "name": "SWD_125.14",
+      "nbStepRevolutionElec": 6,
+      "nbPolePair": 5,
+      "reduction": 13.7336,
+      "diameter": 125.0,
+      "comment": "ratio 14 => 3969 / 289"
    }
 ]
 ```
+
+Then set the permission:
+
+```bash
+sudo chmod 644 /opt/ezw/data/configuration.json
+```
+
+Installation is done. From here on, only the two sections below are needed each time the robot is started.
+
+---
+
+## Prepare CAN and D-Bus (every start-up)
+
+> If you installed `swd-system-config-2wheels` (section B), its services already do this and also start both wheel services. Skip to Terminal 3.
+
+### 1. Initiate CAN communication
+
+Load the driver that matches your USB-CAN adapter:
+
+- PEAK adapters: `peak_usb`
+- candleLight-compatible adapters (CANable, DSD TECH SH-C30A, etc.): `gs_usb`
+
+```bash
+sudo modprobe peak_usb      # or: sudo modprobe gs_usb
+sudo ip link set down can0
+sudo ip link set can0 up type can bitrate 1000000 restart-ms 100
+sudo ip link set can0 txqueuelen 1000
+```
+
+### 2. Configure the D-Bus session
+
+This writes the D-Bus session address to a file that every terminal in the next section loads. If `dbus-launch` is not found, install it with `sudo apt install dbus-x11`.
+
+```bash
+unset LD_LIBRARY_PATH
+/usr/bin/dbus-launch > /tmp/SYSTEMCTL_dbus.id
+```
+
+---
+
+## Start the SWD (every start-up)
+
+Run each block in its own terminal, in this order. Keep every terminal open while the robot is running. Run all of them as the same Linux user.
+
+### Terminal 1: Left wheel service
+
+```bash
+export $(cat /tmp/SYSTEMCTL_dbus.id)
+export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/opt/ezw/usr/lib
+/opt/ezw/usr/bin/ezw-smc-service /opt/ezw/usr/etc/ezw-smc-core/swd_left_config.ini
+```
+
+### Terminal 2: Right wheel service
+
+```bash
+export $(cat /tmp/SYSTEMCTL_dbus.id)
+export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/opt/ezw/usr/lib
+/opt/ezw/usr/bin/ezw-smc-service /opt/ezw/usr/etc/ezw-smc-core/swd_right_config.ini
+```
+
+### Terminal 3: ROS 2 diff drive controller
+
+This terminal must load the same D-Bus session as the wheel services, otherwise the controller cannot reach them.
+
+```bash
+export $(cat /tmp/SYSTEMCTL_dbus.id)
+export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/opt/ezw/usr/lib
+source /opt/ros/$ROS_DISTRO/setup.bash
+source ~/ros2_ws/install/setup.bash   # only if compiled from source
+ros2 launch swd_ros2_controllers swd_diff_drive_controller.launch.py
+```
+
+> **Check the wheel distance:** `baseline_m` must equal the measured distance between your two drive wheels, or odometry rotation will be wrong. Check the value set in the launch file. To pass it directly instead, run the node like this (replace `0.56` with your measurement):
+>
+> ```bash
+> ros2 run swd_ros2_controllers swd_diff_drive_controller --ros-args -p baseline_m:=0.56
+> ```
 
 ### B- On your own IPC
 
@@ -175,7 +299,7 @@ As the minimal SWD® Starter Kit config files do not exist on your IPC, you can 
 
 In this case, make sure you added ez-Wheel repository to your Apt sources configuration file as sudo in: `/etc/apt/sources.list`, as specified above in METHOD 1.
 
-First, create `swd_sk` user with sudo rights, with `swd_sk` as default password:
+First, create `swd_sk` user with sudo rights, with `swd_sk` as default password (change it with `sudo passwd swd_sk` if the machine is on a shared network):
 
 ```shell
 sudo addgroup swd_sk
@@ -199,7 +323,7 @@ sudo apt-get update && sudo apt install swd-system-config-2wheels
 This package will configure your system to start at boot up four new services (with user `swd_sk` account):
 
 - `ezw-stack.service` : initialize can0
-- `ezw-dbus-user-session` : initialize D-Bus session
+- `ezw-dbus-user-session.service` : initialize D-Bus session
 - `ezw-swd-left.service` : start left D-Bus service
 - `ezw-swd-right.service` : start right D-Bus service
 
@@ -209,7 +333,7 @@ and add the following config files as specified above :
 - `/opt/ezw/usr/etc/ezw-smc-core/swd_left_config.ini`
 - `/opt/ezw/usr/etc/ezw-smc-core/swd_right_config.ini`
 
-This packages comes also with the `commissioning scripts` used for each wheels :
+This package also comes with the `commissioning scripts` used for each wheel:
 
 - `/opt/ezw/commissioning/`
 
@@ -221,11 +345,11 @@ cd /opt/ezw/commissioning/
 ./swd_right_5_commissioning.py
 ```
 
-Then refer to "Usage on a SWD® Starter Kit" for more information.
+Then start only the controller (Terminal 3 above), as user `swd_sk`. Do not start Terminals 1 and 2 by hand while the services are running.
 
 ## About ROS2 `swd_diff_drive_controller` node
 
-This controller manages two ez-Wheel SWD® wheels as a differential kinetic robot.
+This controller manages two ez-Wheel SWD® wheels as a differential kinematic robot.
 
 ### Parameters
 
@@ -234,19 +358,19 @@ This controller manages two ez-Wheel SWD® wheels as a differential kinetic robo
 - `right_swd_config_file` of type **`string`**: Path to the `.ini` configuration file of the right motor (default /opt/ezw/usr/etc/ezw-smc-core/swd_right_config.ini) (**read only**).
 - `pub_freq_hz` of type **`int`**: Frequency (in Hz) of published odometry and TFs (default `20`).
 - `watchdog_receive_ms` of type **`int`**: The delay (in milliseconds) before stopping the wheels if no command is received (default `500`) (**read only**).
-- `base_frame` of type **`string`**: Frame ID for the moving platform, used in odometry and TFs (default `'base_link'`) (see [REP-150](https://www.ros.org/reps/rep-0105.html) for more info).
-- `odom_frame` of type **`string`**: Frame ID for the `odom` fixed frame used in odometry and TFs (default `'odom'`) (see [REP-150](https://www.ros.org/reps/rep-0105.html) for more info).
+- `base_frame` of type **`string`**: Frame ID for the moving platform, used in odometry and TFs (default `'base_link'`) (see [REP-105](https://www.ros.org/reps/rep-0105.html) for more info).
+- `odom_frame` of type **`string`**: Frame ID for the `odom` fixed frame used in odometry and TFs (default `'odom'`) (see [REP-105](https://www.ros.org/reps/rep-0105.html) for more info).
 - `publish_odom` of type **`bool`**: Publish odometry messages (default `true`).
 - `publish_tf` of type **`bool`**: Publish TF messages (default `true`).
 - `publish_safety_functions` of type **`bool`**: Publish **`swd_ros2_controllers::msg::SafetyFunctions`** message (default `true`).
 - `publish_wheel_odometry` of type **`bool`**: Publish **`swd_ros2_controllers::msg::WheelOdometry`** message (default `false`).
-- `motor_max_speed_rpm` of type **`int`**: Maximum allowed motor speed (in RPM), if a target speed of one of the motor is above this limit, the controller will limit the speed of the two motor without changing the robot's trajectory (default `1050`).
-- `motor_max_safety_limited_speed_1_rpm` of type **`int`**: Motor safety limited speed 1 (SLS_1) (in RPM), if an SLS_1 signal is detected (from a security LiDAR for example), the motor will be limited internally to the configured SLS_1 limit. The ROS2 controller uses this value to limit the target speed sent to the motor in the SLS_1 case (default `560`).
-- `motor_max_safety_limited_speed_2_rpm` of type **`int`**: Motor safety limited speed 2 (SLS_2) (in RPM), if an SLS_2 signal is detected (from a security LiDAR for example), the motor will be limited internally to the configured SLS_2 limit. The ROS2 controller uses this value to limit the target speed sent to the motor in the SLS_2 case (default `680`).
-- `have_backward_sls` of type **`bool`**: Specifies if the robot have a backward SLS signal, coming for example from a back-facing security LiDAR. If an SLS signal is available for backward movements, set this to `true` to take it into account. Otherwise, set the parameter to `false`, this will limit all backward movements to the selected `motor_max_safety_limited_speed_1_rpm` (default `false`).
+- `motor_max_speed_rpm` of type **`int`**: Maximum allowed motor speed (in RPM), if a target speed of one of the motors is above this limit, the controller will limit the speed of the two motors without changing the robot's trajectory (default `1050`).
+- `motor_max_safety_limited_speed_1_rpm` of type **`int`**: Motor safety limited speed 1 (SLS_1) (in RPM), if an SLS_1 signal is detected (from a safety LiDAR for example), the motor will be limited internally to the configured SLS_1 limit. The ROS2 controller uses this value to limit the target speed sent to the motor in the SLS_1 case (default `560`).
+- `motor_max_safety_limited_speed_2_rpm` of type **`int`**: Motor safety limited speed 2 (SLS_2) (in RPM), if an SLS_2 signal is detected (from a safety LiDAR for example), the motor will be limited internally to the configured SLS_2 limit. The ROS2 controller uses this value to limit the target speed sent to the motor in the SLS_2 case (default `680`).
+- `have_backward_sls` of type **`bool`**: Specifies if the robot has a backward SLS signal, coming for example from a back-facing safety LiDAR. If an SLS signal is available for backward movements, set this to `true` to take it into account. Otherwise, set the parameter to `false`, this will limit all backward movements to the selected `motor_max_safety_limited_speed_1_rpm` (default `false`).
 - `left_encoder_relative_error` of type **`double`**: Relative error for left wheel encoder, used to calculate variances and propagate them to calculate the uncertainties in the odometry message. Each encoder acquisition **`DIFF_LEFT_ENCODER`** is modeled as: **`DIFF_LEFT_ENCODER +/- abs(left_encoder_relative_error * DIFF_LEFT_ENCODER)`** (default `0.2` corresponding to 20% of error).
 - `right_encoder_relative_error` of type **`double`**: Relative error for right wheel encoder, used to calculate variances and propagate them to calculate the uncertainties in the odometry message. Each encoder acquisition **`DIFF_RIGHT_ENCODER`** is modeled as: **`DIFF_RIGHT_ENCODER +/- abs(right_encoder_relative_error * DIFF_RIGHT_ENCODER)`** (default `0.2` corresponding to 20% of error).
-- `accurate_odometry` of type **`bool`**: Specifies if the accurate odometry shall be used. Don't forget to add **`accurate_position_value`** CANopen objet (0x2064:00) into a TPDO (default `false`).
+- `accurate_odometry` of type **`bool`**: Specifies if the accurate odometry shall be used. Don't forget to add **`accurate_position_value`** CANopen object (0x2064:00) into a TPDO (default `false`).
 - `check_sdi_during_turn_in_place` of type **`bool`**: Specifies if the robot shall stop its rotation during a turn in place if SDIp/SDIn is detected.
 
 ### Subscribed Topics
@@ -258,9 +382,9 @@ This controller manages two ez-Wheel SWD® wheels as a differential kinetic robo
 
 ### Published Topics
 
-- `/odom` of type **`nav_msgs/msg/Odometry`**: Odometry message based on wheels encoders, containing the pose and velocity of the robot with their's associated uncertainties. Unless disabled by the `publish_tf` parameter, TFs with the same information are also published.
+- `/odom` of type **`nav_msgs/msg/Odometry`**: Odometry message based on wheels encoders, containing the pose and velocity of the robot with their associated uncertainties. Unless disabled by the `publish_tf` parameter, TFs with the same information are also published.
 - `/safety` of type **`swd_ros2_controllers/msg/SafetyFunctions`**: Safety messages communicated by the wheels via CANOpen, the message includes information about Safe Torque Off (STO), Safety Limited Speed (SLS_1/SLS_2), Safe Direction Indication (forward/backward) (SDI+/-), and Safe Brake Control (SBC).
-- `/wheel_odometry` of type **`swd_ros2_controllers/msg/WheelOdometry`**: Wheel odometry communicated by the wheels via CANOpen, the message includes information about position in mm of the both wheels and distance between the two wheels (baseline) in meters.
+- `/wheel_odometry` of type **`swd_ros2_controllers/msg/WheelOdometry`**: Wheel odometry communicated by the wheels via CANOpen, the message includes information about position in mm of both wheels and distance between the two wheels (baseline) in meters.
 
 ### Custom message types
 
@@ -279,7 +403,7 @@ bool safe_direction_indication_forward      # Safe Direction Indication (positiv
 bool safe_direction_indication_backward     # Safe Direction Indication (negative)
 ```
 
-The main safe drive function is the STO whereby the immediately torque-off on the motor may be accompanied by an SBC command to close the brakes.
+The main safe drive function is the STO whereby the immediate torque-off on the motor may be accompanied by an SBC command to close the brakes.
 The SLS functions cause the drive to decelerate (if required) and monitor whether the velocity is held within the defined limits.
 The functions SDIp and SDIn enable the motor movement only in the corresponding (positive or negative) direction.
 
@@ -303,11 +427,11 @@ For any questions, [open a GitHub issue](https://github.com/IDEC-ezWheel/swd_ros
 **ez-Wheel®** is an innovative company founded in 2009 and located in Angoulême, France.
 ez-Wheel has developed the first industrial wheel drive, integrating motorisation, embedded electronics and batteries.
 
-This revolutionary solution, which quickly turns any manually handled platform into an electrically assisted one.
+This revolutionary solution quickly turns any manually handled platform into an electrically assisted one.
 Our solutions have been adopted by hundreds of end-users to improve productivity and prevent work accidents caused by manual handling.
 Our products are used in a variety of applications, in fields of Automotive, Factory logistics, Warehouses, Food processing, Hospitals and Pharmaceutical industries.
 
-SWD® products tackles industrial robotics applications, like Autonomous Mobile Robots (AMRs) and Automatic Guided Vehicles (AGVs).
+SWD® products tackle industrial robotics applications, like Autonomous Mobile Robots (AMRs) and Automatic Guided Vehicles (AGVs).
 It provides a unique solution for safety critical systems, with safety features related to the **ISO 3691-4** standard.
 
 [ez-Wheel®](https://www.ez-wheel.com) has developed a unique know-how in embedded electronics, including safety critical systems, applied to battery powered electric traction.
@@ -329,7 +453,7 @@ sudo apt search swd-
 ### Error during commissioning
 
 Before applying commissioning, stop `swd_diff_drive_controller` node.
-Then, execute again python scripts in the commissionning directory:
+Then, execute again python scripts in the commissioning directory:
 
 ```shell
 ./swd_"[...]"_commissioning.py
@@ -338,17 +462,21 @@ Then, execute again python scripts in the commissionning directory:
 ### Error with dbus session
 
 ```shell
-export LD_LIBRARY_PATH=/opt/ezw/usr/lib
-export $(cat /tmp/SYS*.id)
+export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/opt/ezw/usr/lib
+export $(cat /tmp/SYSTEMCTL_dbus.id)
 ```
 
-Then restart ezw-swd-left service and ezw-swd-right service.
+Then restart the left and right wheel services (Terminals 1 and 2). If they run as system services:
+
+```shell
+sudo systemctl restart ezw-swd-left.service ezw-swd-right.service
+```
 
 ### Debug SWD with diagnostic tool
 
 Use `remote.py` script installed with `swd-services` package in `/opt/ezw/usr/sbin` directory, with its dbusNamespace as argument, e.g.:
 
-``` shell
+```shell
 /opt/ezw/usr/sbin/remote.py smc_drive
 /opt/ezw/usr/sbin/remote.py swd_left
 /opt/ezw/usr/sbin/remote.py swd_right
@@ -356,7 +484,8 @@ Use `remote.py` script installed with `swd-services` package in `/opt/ezw/usr/sb
 
 ### CAN socket is not configured
 
-``` shell
+```shell
 sudo ip link set down can0
 sudo ip link set can0 up type can bitrate 1000000 restart-ms 100
 sudo ip link set can0 txqueuelen 1000
+```
